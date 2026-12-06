@@ -1,0 +1,44 @@
+# Builds the site and uploads it to the FTP hosting.
+# Runs on push to main, by hand, and on every Sanity publish (webhook -> repository_dispatch).
+name: Deploy to FTP
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  repository_dispatch:
+    types: [sanity-update]
+
+# A newer content change makes an in-progress deploy obsolete.
+concurrency:
+  group: ftp-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+        env:
+          PUBLIC_SANITY_PROJECT_ID: 6y1hgmog
+          PUBLIC_SANITY_DATASET: production
+
+      - uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          # The certificate is issued for web.jumphosting03.com, not ftp.elitpamporovo.com.
+          server: web.jumphosting03.com
+          protocol: ftps
+          port: 21
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./dist/
+          server-dir: ./
